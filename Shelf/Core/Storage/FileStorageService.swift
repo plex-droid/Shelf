@@ -1,4 +1,7 @@
 import Foundation
+import UniformTypeIdentifiers
+import PDFKit
+import AppKit
 
 final class FileStorageService {
     static let shared = FileStorageService()
@@ -26,16 +29,45 @@ final class FileStorageService {
         attachmentsURL.appendingPathComponent(filename)
     }
 
-    /// Copy a file into attachments storage, return stored filename.
-    func storeAttachment(from sourceURL: URL) throws -> (filename: String, size: Int64) {
+    struct StoredFile {
+        let filename: String
+        let originalName: String
+        let size: Int64
+        let mimeType: String?
+        let utType: UTType?
+        let pageCount: Int?
+        let originalPath: String
+    }
+
+    /// Copy a file into attachments storage, return stored metadata.
+    func storeAttachment(from sourceURL: URL) throws -> StoredFile {
         let fm = FileManager.default
-        let filename = UUID().uuidString + "_" + sourceURL.lastPathComponent
+        let accessed = sourceURL.startAccessingSecurityScopedResource()
+        defer { if accessed { sourceURL.stopAccessingSecurityScopedResource() } }
+
+        let originalName = sourceURL.lastPathComponent
+        let safeName = originalName.isEmpty ? "file" : originalName
+        let filename = UUID().uuidString + "_" + safeName
         let dest = attachmentsURL.appendingPathComponent(filename)
         if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
         try fm.copyItem(at: sourceURL, to: dest)
+
         let attrs = try fm.attributesOfItem(atPath: dest.path)
         let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-        return (filename, size)
+        let utType = UTType(filenameExtension: sourceURL.pathExtension)
+        let mimeType = utType?.preferredMIMEType
+        let pageCount = pdfPageCount(for: dest, utType: utType)
+        return StoredFile(filename: filename, originalName: safeName, size: size, mimeType: mimeType, utType: utType, pageCount: pageCount, originalPath: sourceURL.path)
+    }
+
+    func pdfPageCount(for url: URL, utType: UTType?) -> Int? {
+        guard utType?.conforms(to: .pdf) == true else { return nil }
+        guard let doc = PDFDocument(url: url) else { return nil }
+        return doc.pageCount
+    }
+
+    func fileExists(at url: URL) -> Bool {
+        FileManager.default.fileExists(atPath: url.path)
     }
 
     func storeData(_ data: Data, filename: String, in directory: URL) throws -> String {

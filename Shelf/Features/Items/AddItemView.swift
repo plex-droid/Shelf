@@ -32,17 +32,6 @@ struct AddMenu: View {
             }
         }
     }
-
-    private func pickImages() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.allowedContentTypes = [.image]
-        if panel.runModal() == .OK {
-            for url in panel.urls {
-                createItemFromFile(url: url, modelContext: modelContext)
-            }
-        }
-    }
 }
 
 struct SortMenu: View {
@@ -204,9 +193,6 @@ struct AddItemSheet: View {
                 if let t = meta.title, !t.isEmpty { title = t }
                 if let d = meta.description { noteText = d }
                 isFetching = false
-                if let imgURL = meta.imageURL {
-                    // store preview async after item creation? We'll handle in addItem by re-fetching? Simpler: store now in temp not linked.
-                }
             }
         }
     }

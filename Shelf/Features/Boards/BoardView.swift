@@ -7,11 +7,18 @@ struct BoardView: View {
     let items: [Item]
     let modelContext: ModelContext
 
-    @State private var selectedElement: BoardElement? = nil
     @State private var showAddItem = false
 
     private var boardItems: [Item] {
         items.filter { !$0.isDeleted }
+    }
+
+    private var itemByID: [UUID: Item] {
+        var map: [UUID: Item] = [:]
+        for item in items where !item.isDeleted {
+            map[item.id] = item
+        }
+        return map
     }
 
     var body: some View {
@@ -26,7 +33,7 @@ struct BoardView: View {
             ZStack(alignment: .topLeading) {
                 Color.secondary.opacity(0.04)
                 ForEach(board.elements) { element in
-                    if let item = items.first(where: { $0.id == element.itemID }) {
+                    if let item = itemByID[element.itemID] {
                         BoardCard(element: element, item: item)
                             .position(x: element.positionX + 110, y: element.positionY + 40)
                             .gesture(

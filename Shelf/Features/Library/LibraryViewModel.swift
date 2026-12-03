@@ -98,7 +98,7 @@ final class LibraryViewModel {
             items = items.filter { !$0.isDeleted && $0.tags.contains(where: { $0.id == id }) }
         case .trash:
             items = items.filter { $0.isDeleted }
-        case .board, .settings, .smartShelf:
+        case .board, .smartShelf:
             items = []
         }
         // type filter

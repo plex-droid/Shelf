@@ -55,20 +55,4 @@ enum ItemType: String, Codable, CaseIterable, Identifiable {
         case .other: return "square.grid.2x2"
         }
     }
-
-    var defaultColor: String {
-        switch self {
-        case .link, .article: return "#007AFF"
-        case .image: return "#FF2D55"
-        case .video: return "#AF52DE"
-        case .music: return "#FF9500"
-        case .book: return "#5856D6"
-        case .pdf, .document, .file: return "#8E8E93"
-        case .note: return "#34C759"
-        case .quote: return "#FFCC00"
-        case .place: return "#00C7BE"
-        case .idea: return "#FF6B35"
-        case .other: return "#636366"
-        }
-    }
 }

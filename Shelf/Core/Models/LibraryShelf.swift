@@ -15,9 +15,6 @@ final class LibraryShelf {
     @Relationship(deleteRule: .nullify, inverse: \Item.shelves)
     var items: [Item] = []
 
-    @Relationship(deleteRule: .nullify)
-    var tags: [Tag] = []
-
     init(name: String, icon: String = "books.vertical", colorHex: String = "#007AFF", shelfDescription: String? = nil) {
         self.id = UUID()
         self.name = name

@@ -4,7 +4,6 @@ struct LinkMetadata {
     var title: String?
     var description: String?
     var imageURL: URL?
-    var siteName: String?
     var domain: String?
 }
 
@@ -21,7 +20,6 @@ final class MetadataService {
             guard let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .ascii) else { return meta }
             meta.title = extractMeta(html: html, property: "og:title") ?? extractTag(html: html, tag: "title")
             meta.description = extractMeta(html: html, property: "og:description") ?? extractMeta(html: html, name: "description")
-            meta.siteName = extractMeta(html: html, property: "og:site_name")
             if let img = extractMeta(html: html, property: "og:image") {
                 meta.imageURL = URL(string: img, relativeTo: url)
             }

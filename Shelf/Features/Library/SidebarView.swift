@@ -16,6 +16,26 @@ struct SidebarView: View {
     @State private var showNewSmartShelf = false
     @State private var editingShelf: LibraryShelf? = nil
 
+    private var tagCounts: [UUID: Int] {
+        var result: [UUID: Int] = [:]
+        for item in items where !item.isDeleted {
+            for tag in item.tags {
+                result[tag.id, default: 0] += 1
+            }
+        }
+        return result
+    }
+
+    private var shelfCounts: [UUID: Int] {
+        var result: [UUID: Int] = [:]
+        for item in items where !item.isDeleted {
+            for shelf in item.shelves {
+                result[shelf.id, default: 0] += 1
+            }
+        }
+        return result
+    }
+
     var body: some View {
         List(selection: $selection) {
             Section("General") {
@@ -42,7 +62,7 @@ struct SidebarView: View {
                                 .foregroundStyle(Color(hex: shelf.colorHex) ?? .accentColor)
                         }
                         Spacer()
-                        Text("\(items.filter { $0.shelves.contains(where: { $0.id == shelf.id }) && !$0.isDeleted }.count)")
+                        Text("\(shelfCounts[shelf.id] ?? 0)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         Menu {
@@ -148,7 +168,7 @@ struct SidebarView: View {
                         HStack {
                             Text(tag.name)
                             Spacer()
-                            Text("\(items.filter { $0.tags.contains(where: { $0.id == tag.id }) && !$0.isDeleted }.count)")
+                            Text("\(tagCounts[tag.id] ?? 0)")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -167,8 +187,6 @@ struct SidebarView: View {
             Section {
                 Label("Trash", systemImage: "trash")
                     .tag(SidebarSelection.trash)
-                Label("Settings", systemImage: "gear")
-                    .tag(SidebarSelection.settings)
             }
         }
         .listStyle(.sidebar)
@@ -187,36 +205,6 @@ struct SidebarView: View {
         .sheet(item: $editingShelf) { shelf in
             ShelfEditorSheet(shelf: shelf, modelContext: modelContext)
         }
-    }
-}
-
-struct NewShelfSheet: View {
-    let modelContext: ModelContext
-    @Binding var isPresented: Bool
-    @State private var name = ""
-    @State private var icon = "books.vertical"
-    @State private var colorHex = "#007AFF"
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Text("New Shelf").font(.headline)
-            TextField("Name", text: $name)
-            TextField("SF Symbol", text: $icon)
-            TextField("Color (hex)", text: $colorHex)
-            HStack {
-                Button("Cancel") { isPresented = false }
-                Button("Create") {
-                    let shelf = LibraryShelf(name: name, icon: icon, colorHex: colorHex)
-                    modelContext.insert(shelf)
-                    try? modelContext.save()
-                    isPresented = false
-                }
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .frame(width: 320)
     }
 }
 
@@ -268,46 +256,5 @@ struct NewBoardSheet: View {
         }
         .padding(20)
         .frame(width: 300)
-    }
-}
-
-struct EditShelfSheet: View {
-    let shelf: LibraryShelf
-    let modelContext: ModelContext
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var icon = ""
-    @State private var colorHex = ""
-    @State private var desc = ""
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Text("Edit Shelf").font(.headline)
-            TextField("Name", text: $name)
-            TextField("SF Symbol", text: $icon)
-            TextField("Color (hex)", text: $colorHex)
-            TextField("Description", text: $desc)
-            HStack {
-                Button("Cancel") { dismiss() }
-                Button("Save") {
-                    shelf.name = name
-                    shelf.icon = icon
-                    shelf.colorHex = colorHex
-                    shelf.shelfDescription = desc.isEmpty ? nil : desc
-                    shelf.dateModified = .now
-                    try? modelContext.save()
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .frame(width: 320)
-        .onAppear {
-            name = shelf.name
-            icon = shelf.icon
-            colorHex = shelf.colorHex
-            desc = shelf.shelfDescription ?? ""
-        }
     }
 }

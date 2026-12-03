@@ -36,6 +36,7 @@ struct ExportedBoard: Codable {
 }
 
 struct ExportedItem: Codable {
+    var id: UUID?
     var title: String
     var type: String
     var sourceURL: String?
@@ -111,6 +112,7 @@ enum ExportImportService {
                 }
             }
             exportedItems.append(ExportedItem(
+                id: item.id,
                 title: item.title,
                 type: item.type.rawValue,
                 sourceURL: item.sourceURL,
@@ -198,7 +200,8 @@ enum ExportImportService {
                 context.insert(tag)
                 tagByName[et.name] = tag
             }
-            var itemByTitle: [String: Item] = [:]
+            // Map original item UUIDs to newly created items so boards can reference them.
+            var itemIDMap: [UUID: Item] = [:]
             for ei in library.items {
                 let type = ItemType(rawValue: ei.type) ?? .other
                 let item = Item(title: ei.title, type: type)
@@ -246,19 +249,23 @@ enum ExportImportService {
                     }
                 }
                 context.insert(item)
-                itemByTitle[item.title] = item
+                if let eiID = ei.id {
+                    itemIDMap[eiID] = item
+                }
             }
-            // boards
+            // boards — remap element itemIDs to the newly imported items.
             for eb in library.boards {
                 let board = Board(name: eb.name)
                 context.insert(board)
                 for ee in eb.elements {
-                    let el = BoardElement(itemID: ee.itemID, x: ee.positionX, y: ee.positionY)
-                    el.width = ee.width
-                    el.height = ee.height
-                    el.board = board
-                    board.elements.append(el)
-                    context.insert(el)
+                    if let item = itemIDMap[ee.itemID] {
+                        let el = BoardElement(itemID: item.id, x: ee.positionX, y: ee.positionY)
+                        el.width = ee.width
+                        el.height = ee.height
+                        el.board = board
+                        board.elements.append(el)
+                        context.insert(el)
+                    }
                 }
             }
             try context.save()

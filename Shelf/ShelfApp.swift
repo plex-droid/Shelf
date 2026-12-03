@@ -22,5 +22,10 @@ struct ShelfApp: App {
                 .modelContainer(container)
         }
         .defaultSize(width: 1180, height: 760)
+
+        Settings {
+            SettingsView()
+                .modelContainer(container)
+        }
     }
 }

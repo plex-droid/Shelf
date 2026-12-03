@@ -144,7 +144,7 @@ struct LibraryView: View {
                         }
                     case .list:
                         List(displayed, selection: $vm.selectedItems) { item in
-                            ItemRowView(item: item, shelves: shelves, vm: vm, modelContext: modelContext)
+                            ItemRowView(item: item, vm: vm, modelContext: modelContext)
                                 .tag(item)
                         }
                     }
@@ -177,7 +177,7 @@ struct LibraryView: View {
         case .tag(let id): return tags.first(where: { $0.id == id })?.name ?? "Tag"
         case .smartShelf(let id): return smartShelves.first(where: { $0.id == id })?.name ?? "Smart Shelf"
         case .trash: return "Trash"
-        case .board, .settings: return ""
+        case .board: return ""
         }
     }
 

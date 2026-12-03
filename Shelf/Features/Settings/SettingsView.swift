@@ -3,10 +3,10 @@ import SwiftData
 import AppKit
 
 struct SettingsView: View {
-    let items: [Item]
-    let shelves: [LibraryShelf]
-    let tags: [Tag]
-    let modelContext: ModelContext
+    @Environment(\.modelContext) private var modelContext
+    @Query private var items: [Item]
+    @Query private var shelves: [LibraryShelf]
+    @Query private var tags: [Tag]
 
     @AppStorage("defaultViewMode") private var defaultViewMode: String = ViewMode.grid.rawValue
     @AppStorage("defaultSortOption") private var defaultSortOption: String = SortOption.dateNewest.rawValue

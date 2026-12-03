@@ -9,7 +9,6 @@ enum SidebarSelection: Hashable {
     case board(UUID)
     case smartShelf(UUID)
     case trash
-    case settings
 
     var title: String {
         switch self {
@@ -21,7 +20,6 @@ enum SidebarSelection: Hashable {
         case .board: return "Board"
         case .smartShelf: return "Smart Shelf"
         case .trash: return "Trash"
-        case .settings: return "Settings"
         }
     }
 }

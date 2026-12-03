@@ -1,6 +1,8 @@
 import SwiftUI
 import AppKit
 import SwiftData
+import PDFKit
+import UniformTypeIdentifiers
 
 struct InspectorView: View {
     let item: Item?
@@ -211,27 +213,77 @@ struct InspectorView: View {
                         metaRow("Modified", item.dateModified.formatted(date: .abbreviated, time: .shortened))
                         if let domain = item.domain { metaRow("Domain", domain) }
                         if let size = item.fileSize { metaRow("Size", ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) }
+                        if let pages = item.pageCount { metaRow("Pages", "\(pages)") }
+                        if let mime = item.mimeType { metaRow("Format", mime) }
+                        if let path = item.originalFilePath { metaRow("Original", path) }
                         if let url = item.sourceURL { metaRow("Source", url) }
                     }
                     .font(.caption)
 
-                    // Attachments
+                    // Attachments / Files
                     if !item.attachments.isEmpty {
                         Divider()
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Attachments").font(.headline)
+                            Text(item.type == .pdf ? "PDF File" : "Files").font(.headline)
                             ForEach(item.attachments) { att in
-                                HStack {
-                                    Image(systemName: "paperclip")
-                                    Text(att.originalName ?? att.filename).lineLimit(1)
-                                    Spacer()
-                                    Button {
-                                        let url = FileStorageService.shared.url(forAttachmentFilename: att.filename)
-                                        NSWorkspace.shared.open(url)
-                                    } label: { Image(systemName: "arrow.up.right.square") }
-                                    .buttonStyle(.borderless)
+                                let fileURL = FileStorageService.shared.url(forAttachmentFilename: att.filename)
+                                let exists = FileStorageService.shared.fileExists(at: fileURL)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: iconForAttachment(att))
+                                            .foregroundStyle(exists ? Color.accentColor : .secondary)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(att.originalName ?? att.filename)
+                                                .lineLimit(1)
+                                            Text(attachmentMeta(att))
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Button {
+                                            if exists { NSWorkspace.shared.open(fileURL) }
+                                        } label: { Image(systemName: "arrow.up.right.square") }
+                                        .buttonStyle(.borderless)
+                                        .disabled(!exists)
+                                        .help("Open")
+                                        Button {
+                                            if exists { NSWorkspace.shared.activateFileViewerSelecting([fileURL]) }
+                                        } label: { Image(systemName: "folder") }
+                                        .buttonStyle(.borderless)
+                                        .disabled(!exists)
+                                        .help("Reveal in Finder")
+                                    }
+                                    if !exists {
+                                        Text("File unavailable")
+                                            .font(.caption2)
+                                            .foregroundStyle(.orange)
+                                    }
                                 }
                                 .font(.caption)
+                            }
+                        }
+                    }
+
+                    if item.type == .pdf, let att = item.attachments.first {
+                        let fileURL = FileStorageService.shared.url(forAttachmentFilename: att.filename)
+                        Divider()
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Preview").font(.headline)
+                            if FileStorageService.shared.fileExists(at: fileURL) {
+                                if PDFDocument(url: fileURL) != nil {
+                                    PDFKitView(url: fileURL)
+                                        .frame(minHeight: 220, maxHeight: 320)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+                                } else {
+                                    Label("Unable to preview this PDF.", systemImage: "exclamationmark.triangle")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } else {
+                                Label("PDF file is unavailable.", systemImage: "exclamationmark.triangle")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -269,44 +321,56 @@ struct InspectorView: View {
         }
     }
 
-    @ViewBuilder
-    private func previewImage(_ item: Item) -> some View {
-        if let filename = item.previewImageFilename {
-            let url = FileStorageService.shared.url(forPreviewFilename: filename)
-            if let nsImage = NSImage(contentsOf: url) {
-                Image(nsImage: nsImage).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                typeIcon(item)
-            }
-        } else if let first = item.attachments.first, isImage(first) {
-            let url = FileStorageService.shared.url(forAttachmentFilename: first.filename)
-            if let nsImage = NSImage(contentsOf: url) {
-                Image(nsImage: nsImage).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                typeIcon(item)
-            }
-        } else {
-            typeIcon(item)
-        }
-    }
-
-    private func typeIcon(_ item: Item) -> some View {
-        ZStack {
-            Color.secondary.opacity(0.1)
-            Image(systemName: item.type.symbol).font(.system(size: 48)).foregroundStyle(.secondary)
-        }
-    }
-
-    private func isImage(_ att: Attachment) -> Bool {
-        let ext = (att.originalName ?? att.filename).lowercased()
-        return ["jpg","jpeg","png","gif","heic","webp","tiff","bmp"].contains { ext.hasSuffix($0) }
-    }
-
     private func metaRow(_ key: String, _ value: String) -> some View {
         HStack(alignment: .top) {
             Text(key).foregroundStyle(.secondary).frame(width: 80, alignment: .leading)
             Text(value).textSelection(.enabled)
             Spacer()
+        }
+    }
+
+    private func iconForAttachment(_ att: Attachment) -> String {
+        let ext = (att.originalName ?? att.filename).split(separator: ".").last?.lowercased() ?? ""
+        if let ut = UTType(filenameExtension: ext) {
+            if ut.conforms(to: .pdf) { return "doc.richtext" }
+            if ut.conforms(to: .image) { return "photo" }
+            if ut.conforms(to: .movie) || ut.conforms(to: .video) { return "play.rectangle" }
+            if ut.conforms(to: .audio) { return "music.note" }
+            if ut.conforms(to: .text) { return "doc.text" }
+        }
+        return "paperclip"
+    }
+
+    private func attachmentMeta(_ att: Attachment) -> String {
+        var parts: [String] = []
+        if att.fileSize > 0 {
+            parts.append(ByteCountFormatter.string(fromByteCount: att.fileSize, countStyle: .file))
+        }
+        if let mime = att.mimeType, !mime.isEmpty {
+            parts.append(mime)
+        } else if let ext = att.originalName?.split(separator: ".").last, !ext.isEmpty {
+            parts.append(String(ext).uppercased())
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct PDFKitView: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.displayDirection = .vertical
+        view.backgroundColor = .clear
+        view.document = PDFDocument(url: url)
+        return view
+    }
+
+    func updateNSView(_ nsView: PDFView, context: Context) {
+        if nsView.document?.documentURL != url {
+            nsView.document = PDFDocument(url: url)
         }
     }
 }

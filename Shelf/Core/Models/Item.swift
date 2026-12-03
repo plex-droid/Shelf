@@ -17,6 +17,8 @@ final class Item {
     var domain: String? = nil
     var mimeType: String? = nil
     var fileSize: Int64? = nil
+    var pageCount: Int? = nil
+    var originalFilePath: String? = nil
 
     // type-specific
     var quoteText: String? = nil

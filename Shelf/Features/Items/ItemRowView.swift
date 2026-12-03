@@ -4,7 +4,6 @@ import AppKit
 
 struct ItemRowView: View {
     let item: Item
-    let shelves: [LibraryShelf]
     @Bindable var vm: LibraryViewModel
     let modelContext: ModelContext
 

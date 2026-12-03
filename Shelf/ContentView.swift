@@ -21,6 +21,10 @@ struct ContentView: View {
         } detail: {
             detailView
         }
+        .onAppear {
+            vm.viewMode = ViewMode(rawValue: UserDefaults.standard.string(forKey: "defaultViewMode") ?? ViewMode.grid.rawValue) ?? .grid
+            vm.sortOption = SortOption(rawValue: UserDefaults.standard.string(forKey: "defaultSortOption") ?? SortOption.dateNewest.rawValue) ?? .dateNewest
+        }
         .inspector(isPresented: $vm.showInspector) {
             InspectorView(item: vm.selectedItem, shelves: shelves, tags: tags, modelContext: modelContext)
                 .inspectorColumnWidth(min: 260, ideal: 320, max: 400)
@@ -28,18 +32,15 @@ struct ContentView: View {
         .searchable(text: $vm.searchText, placement: .toolbar, prompt: "Search library")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if vm.selection != .settings {
-                    AddMenu(vm: vm, modelContext: modelContext)
-                    if showViewToggle {
-                        Picker("View", selection: $vm.viewMode) {
-                            ForEach(ViewMode.allCases) { mode in
-                                Label(mode.rawValue.capitalized, systemImage: mode.symbol).tag(mode)
-                            }
+                AddMenu(vm: vm, modelContext: modelContext)
+                if showViewToggle {
+                    Picker("View", selection: $vm.viewMode) {
+                        ForEach(ViewMode.allCases) { mode in
+                            Label(mode.rawValue.capitalized, systemImage: mode.symbol).tag(mode)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
                     }
-                    SortMenu(vm: vm)
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
                 Menu {
                     Button("Export Library...") { ExportImportService.export(context: modelContext) }
@@ -56,7 +57,7 @@ struct ContentView: View {
             ShelfEditorSheet(shelf: nil, modelContext: modelContext)
         }
         .background {
-            KeyboardShortcutsView(vm: vm, shelves: shelves, modelContext: modelContext)
+            KeyboardShortcutsView(vm: vm, modelContext: modelContext)
         }
         .preferredColorScheme(appearance == "light" ? .light : (appearance == "dark" ? .dark : nil))
         .onDrop(of: [.fileURL, .url], isTargeted: nil) { providers in
@@ -74,8 +75,6 @@ struct ContentView: View {
             } else {
                 ContentUnavailableView("Board not found", systemImage: "rectangle.on.rectangle")
             }
-        case .settings:
-            SettingsView(items: items, shelves: shelves, tags: tags, modelContext: modelContext)
         default:
             LibraryView(vm: vm, items: items, shelves: shelves, tags: tags, smartShelves: smartShelves, modelContext: modelContext)
         }
@@ -83,7 +82,7 @@ struct ContentView: View {
 
     private var showViewToggle: Bool {
         switch vm.selection {
-        case .board, .settings: return false
+        case .board: return false
         default: return true
         }
     }
@@ -112,17 +111,30 @@ struct ContentView: View {
 }
 
 func createItemFromFile(url: URL, modelContext: ModelContext) {
+    let accessed = url.startAccessingSecurityScopedResource()
+    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
     let type = itemType(for: url)
-    let item = Item(title: url.lastPathComponent, type: type)
+    let item = Item(title: url.deletingPathExtension().lastPathComponent.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent, type: type)
     item.sourceURL = url.absoluteString
-    if type != .link && type != .note {
-        if let stored = try? FileStorageService.shared.storeAttachment(from: url) {
-            let att = Attachment(filename: stored.filename, originalName: url.lastPathComponent, fileSize: stored.size)
-            att.item = item
-            item.attachments.append(att)
-            modelContext.insert(att)
-        }
+    item.originalFilePath = url.path
+
+    do {
+        let stored = try FileStorageService.shared.storeAttachment(from: url)
+        item.fileSize = stored.size
+        item.mimeType = stored.mimeType
+        item.pageCount = stored.pageCount
+        let att = Attachment(filename: stored.filename, originalName: stored.originalName, mimeType: stored.mimeType, fileSize: stored.size)
+        att.item = item
+        item.attachments.append(att)
+        modelContext.insert(att)
+        // For text-like notes imported as files, keep as note/file based on type; title already set.
+    } catch {
+        // If copy fails, still don't pretend success silently - create item with error note? Better skip creating broken file item.
+        print("Failed to import file: \(error)")
+        return
     }
+
     modelContext.insert(item)
     try? modelContext.save()
 }
@@ -144,16 +156,17 @@ func createItemFromURL(url: URL, modelContext: ModelContext) {
     }
 }
 
-private func itemType(for url: URL) -> ItemType {
+func itemType(for url: URL) -> ItemType {
+    if let utType = UTType(filenameExtension: url.pathExtension) {
+        if utType.conforms(to: .pdf) { return .pdf }
+        if utType.conforms(to: .image) { return .image }
+        if utType.conforms(to: .movie) || utType.conforms(to: .video) { return .video }
+        if utType.conforms(to: .audio) { return .music }
+        if utType.conforms(to: .plainText) || utType.conforms(to: .rtf) { return .note }
+    }
     let ext = url.pathExtension.lowercased()
-    let imageExts = ["jpg","jpeg","png","gif","heic","webp","tiff","bmp"]
-    let videoExts = ["mp4","mov","m4v","avi","mkv"]
-    let audioExts = ["mp3","m4a","aac","wav","flac","aiff"]
-    if imageExts.contains(ext) { return .image }
-    if videoExts.contains(ext) { return .video }
-    if audioExts.contains(ext) { return .music }
+    let docExts = ["doc","docx","pages","numbers","key","ppt","pptx","xls","xlsx","csv","odt","ods","odp"]
+    if docExts.contains(ext) { return .document }
     if ext == "pdf" { return .pdf }
-    if ["doc","docx","pages","numbers","key","ppt","pptx","xls","xlsx"].contains(ext) { return .document }
-    if ["txt","md","rtf"].contains(ext) { return .note }
     return .file
 }

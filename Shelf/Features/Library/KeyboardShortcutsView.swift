@@ -1,9 +1,9 @@
 import SwiftUI
 import SwiftData
+import AppKit
 
 struct KeyboardShortcutsView: View {
     @Bindable var vm: LibraryViewModel
-    let shelves: [LibraryShelf]
     let modelContext: ModelContext
 
     var body: some View {
@@ -33,6 +33,13 @@ struct KeyboardShortcutsView: View {
                 .keyboardShortcut(.delete, modifiers: [])
             Button("") {
                 if let item = vm.selectedItem {
+                    if let att = item.attachments.first {
+                        let fileURL = FileStorageService.shared.url(forAttachmentFilename: att.filename)
+                        if FileStorageService.shared.fileExists(at: fileURL) {
+                            NSWorkspace.shared.open(fileURL)
+                            return
+                        }
+                    }
                     if let url = item.sourceURL, let u = URL(string: url) {
                         NSWorkspace.shared.open(u)
                     }
